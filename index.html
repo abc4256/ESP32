@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ESP32 LED 控制台</title>
-  <!-- MQTT.js via CDN (WebSocket) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.0/mqtt.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;500;700&display=swap');
 
     :root {
-      --bg:        #0a0c10;
-      --panel:     #11151c;
-      --border:    #1e2a38;
-      --accent:    #00e5ff;
-      --on-color:  #00ff88;
-      --off-color: #ff3355;
-      --dim:       #3a4a5a;
-      --text:      #c8d8e8;
+      --bg:       #0a0c10;
+      --panel:    #11151c;
+      --border:   #1e2a38;
+      --accent:   #00e5ff;
+      --on-color: #00ff88;
+      --off-color:#ff3355;
+      --warn:     #ffaa00;
+      --dim:      #3a4a5a;
+      --text:     #c8d8e8;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -31,10 +31,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
     }
-
-    /* grid bg */
     body::before {
       content: '';
       position: fixed; inset: 0;
@@ -53,26 +50,16 @@
       gap: 20px;
     }
 
-    /* ── Header ── */
-    header {
-      text-align: center;
-      letter-spacing: .15em;
-    }
+    header { text-align: center; letter-spacing: .15em; }
     header .label {
       font-family: 'Share Tech Mono', monospace;
-      font-size: .7rem;
-      color: var(--accent);
-      opacity: .7;
-      text-transform: uppercase;
+      font-size: .7rem; color: var(--accent); opacity: .7; text-transform: uppercase;
     }
     header h1 {
-      font-size: 2rem;
-      font-weight: 700;
-      color: #fff;
+      font-size: 2rem; font-weight: 700; color: #fff;
       text-shadow: 0 0 20px rgba(0,229,255,.4);
     }
 
-    /* ── Panel card ── */
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -88,147 +75,100 @@
       border-radius: 2px;
     }
 
-    /* ── Connection status ── */
-    .conn-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-family: 'Share Tech Mono', monospace;
-      font-size: .78rem;
-    }
-    .dot {
-      width: 10px; height: 10px;
-      border-radius: 50%;
-      background: var(--dim);
-      flex-shrink: 0;
-      transition: background .4s, box-shadow .4s;
-    }
-    .dot.connected {
-      background: var(--on-color);
-      box-shadow: 0 0 8px var(--on-color);
-      animation: pulse-dot 2s infinite;
-    }
-    .dot.error { background: var(--off-color); box-shadow: 0 0 8px var(--off-color); }
-    @keyframes pulse-dot {
-      0%,100% { opacity:1; } 50% { opacity:.5; }
-    }
+    /* Connection row */
+    .conn-row { display: flex; align-items: center; gap: 10px; font-family: 'Share Tech Mono', monospace; font-size: .78rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex-shrink: 0; transition: background .4s, box-shadow .4s; }
+    .dot.connected  { background: var(--on-color);  box-shadow: 0 0 8px var(--on-color);  animation: pulse-dot 2s infinite; }
+    .dot.error      { background: var(--off-color); box-shadow: 0 0 8px var(--off-color); }
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.5} }
     #conn-text { color: var(--dim); transition: color .4s; }
     #conn-text.connected { color: var(--on-color); }
     #conn-text.error     { color: var(--off-color); }
 
-    /* ── LED display ── */
-    .led-display {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      padding: 12px 0;
+    /* Device banner */
+    #device-banner {
+      display: flex; align-items: center; gap: 10px;
+      margin-top: 14px; padding: 10px 14px;
+      border-radius: 8px; border: 1px solid rgba(255,170,0,.3);
+      font-family: 'Share Tech Mono', monospace; font-size: .78rem;
+      background: rgba(255,170,0,.06); color: var(--warn);
+      transition: all .4s;
     }
+    #device-banner.online  { background: rgba(0,255,136,.06); color: var(--on-color);  border-color: rgba(0,255,136,.3); }
+    #device-banner.offline { background: rgba(255,51,85,.06);  color: var(--off-color); border-color: rgba(255,51,85,.3); }
+    .dev-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    #device-banner.online .dev-dot { animation: pulse-dot 2s infinite; }
+
+    /* LED section */
+    .led-display {
+      display: flex; flex-direction: column; align-items: center;
+      gap: 18px; padding: 12px 0; position: relative;
+    }
+    #offline-overlay {
+      display: none;
+      position: absolute; inset: -12px;
+      background: rgba(10,12,16,.8);
+      border-radius: 8px;
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px;
+      font-family: 'Share Tech Mono', monospace; font-size: .8rem;
+      color: var(--off-color); backdrop-filter: blur(2px); z-index: 10;
+    }
+    #offline-overlay.show { display: flex; }
+    .offline-icon { font-size: 2rem; }
+
     .led-bulb {
-      width: 100px; height: 100px;
-      border-radius: 50%;
+      width: 100px; height: 100px; border-radius: 50%;
       background: radial-gradient(circle at 35% 35%, #2a3040, #11151c);
       border: 2px solid var(--border);
-      position: relative;
       transition: all .5s cubic-bezier(.4,0,.2,1);
       display: flex; align-items: center; justify-content: center;
     }
     .led-bulb.on {
       background: radial-gradient(circle at 35% 35%, #ffffaa, #ffdd00);
       border-color: #ffee44;
-      box-shadow:
-        0 0 20px 4px rgba(255,220,0,.5),
-        0 0 60px 10px rgba(255,200,0,.25),
-        0 0 100px 20px rgba(255,180,0,.1);
+      box-shadow: 0 0 20px 4px rgba(255,220,0,.5), 0 0 60px 10px rgba(255,200,0,.25);
     }
     .led-bulb svg { width: 48px; height: 48px; transition: all .5s; }
     .led-bulb.on svg { filter: drop-shadow(0 0 4px #fff8); }
 
     .led-label {
-      font-family: 'Share Tech Mono', monospace;
-      font-size: 1.1rem;
-      letter-spacing: .2em;
-      color: var(--dim);
-      transition: color .4s;
+      font-family: 'Share Tech Mono', monospace; font-size: 1.1rem;
+      letter-spacing: .2em; color: var(--dim); transition: color .4s;
     }
     .led-label.on  { color: #ffdd00; text-shadow: 0 0 10px #ffdd0099; }
     .led-label.off { color: var(--off-color); }
 
-    /* ── Buttons ── */
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
+    /* Buttons */
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
     .btn {
-      padding: 14px;
-      border: 2px solid;
-      border-radius: 8px;
-      font-family: 'Rajdhani', sans-serif;
-      font-weight: 700;
-      font-size: 1.1rem;
-      letter-spacing: .12em;
-      cursor: pointer;
-      transition: all .25s;
-      background: transparent;
-      position: relative;
-      overflow: hidden;
+      padding: 14px; border: 2px solid; border-radius: 8px;
+      font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 1.1rem;
+      letter-spacing: .12em; cursor: pointer; transition: all .25s;
+      background: transparent; position: relative; overflow: hidden;
     }
-    .btn::after {
-      content: '';
-      position: absolute; inset: 0;
-      background: currentColor;
-      opacity: 0;
-      transition: opacity .2s;
-    }
-    .btn:hover::after { opacity: .08; }
+    .btn::after { content:''; position:absolute; inset:0; background:currentColor; opacity:0; transition:opacity .2s; }
+    .btn:hover::after { opacity:.08; }
     .btn:active { transform: scale(.97); }
-    .btn:disabled { opacity: .3; cursor: not-allowed; }
-
+    .btn:disabled { opacity:.25; cursor:not-allowed; pointer-events:none; }
     .btn-on  { border-color: var(--on-color);  color: var(--on-color); }
     .btn-off { border-color: var(--off-color); color: var(--off-color); }
     .btn-on.active  { background: var(--on-color);  color: #0a0c10; box-shadow: 0 0 16px var(--on-color); }
     .btn-off.active { background: var(--off-color); color: #fff;    box-shadow: 0 0 16px var(--off-color); }
 
-    /* ── Log ── */
-    .log-title {
-      font-family: 'Share Tech Mono', monospace;
-      font-size: .65rem;
-      color: var(--accent);
-      opacity: .6;
-      text-transform: uppercase;
-      letter-spacing: .15em;
-      margin-bottom: 8px;
-    }
-    #log {
-      font-family: 'Share Tech Mono', monospace;
-      font-size: .72rem;
-      line-height: 1.7;
-      color: var(--dim);
-      max-height: 130px;
-      overflow-y: auto;
-      scrollbar-width: thin;
-      scrollbar-color: var(--border) transparent;
-    }
-    #log .entry { display: flex; gap: 8px; }
-    #log .ts  { color: var(--accent); opacity: .5; flex-shrink: 0; }
-    #log .msg.success { color: var(--on-color); }
-    #log .msg.error   { color: var(--off-color); }
-    #log .msg.info    { color: var(--accent); }
+    /* Log */
+    .log-title { font-family:'Share Tech Mono',monospace; font-size:.65rem; color:var(--accent); opacity:.6; text-transform:uppercase; letter-spacing:.15em; margin-bottom:8px; }
+    #log { font-family:'Share Tech Mono',monospace; font-size:.72rem; line-height:1.7; color:var(--dim); max-height:130px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+    #log .entry { display:flex; gap:8px; }
+    #log .ts { color:var(--accent); opacity:.5; flex-shrink:0; }
+    #log .msg.success { color:var(--on-color); }
+    #log .msg.error   { color:var(--off-color); }
+    #log .msg.info    { color:var(--accent); }
+    #log .msg.warn    { color:var(--warn); }
 
-    /* ── Topic badge ── */
-    .topic-row {
-      display: flex; gap: 8px; flex-wrap: wrap;
-    }
-    .badge {
-      font-family: 'Share Tech Mono', monospace;
-      font-size: .62rem;
-      padding: 3px 8px;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-      color: var(--dim);
-    }
-    .badge span { color: var(--accent); }
+    .topic-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .badge { font-family:'Share Tech Mono',monospace; font-size:.62rem; padding:3px 8px; border-radius:4px; border:1px solid var(--border); color:var(--dim); }
+    .badge span { color:var(--accent); }
   </style>
 </head>
 <body>
@@ -239,37 +179,45 @@
     <h1>ESP32 LED 控制台</h1>
   </header>
 
-  <!-- Connection -->
+  <!-- MQTT 連線狀態 -->
   <div class="card">
     <div class="conn-row">
       <div class="dot" id="dot"></div>
       <span id="conn-text">正在連接 MQTT Broker…</span>
     </div>
-    <div class="topic-row" style="margin-top:12px;">
+    <div id="device-banner">
+      <div class="dev-dot"></div>
+      <span id="device-text">等待裝置回應…</span>
+    </div>
+    <div class="topic-row">
       <div class="badge">發布 <span>led/control</span></div>
       <div class="badge">訂閱 <span>led/status</span></div>
+      <div class="badge">訂閱 <span>device/online</span></div>
     </div>
   </div>
 
-  <!-- LED display -->
+  <!-- LED 顯示 + 控制 -->
   <div class="card">
     <div class="led-display">
+      <div id="offline-overlay">
+        <div class="offline-icon">⚠</div>
+        <div>裝置已離線</div>
+        <div style="font-size:.65rem;opacity:.6">請確認 ESP32 已開機並連上網路</div>
+      </div>
       <div class="led-bulb" id="bulb">
-        <!-- bulb icon -->
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M9 21h6M12 3a6 6 0 0 1 6 6c0 2.22-1.2 4.15-3 5.19V17H9v-2.81A6 6 0 0 1 6 9a6 6 0 0 1 6-6z"/>
         </svg>
       </div>
       <div class="led-label" id="led-label">-- 未知 --</div>
     </div>
-
     <div class="btn-row">
-      <button class="btn btn-on"  id="btn-on"  onclick="sendCommand('ON')" disabled>▶ LED ON</button>
+      <button class="btn btn-on"  id="btn-on"  onclick="sendCommand('ON')"  disabled>▶ LED ON</button>
       <button class="btn btn-off" id="btn-off" onclick="sendCommand('OFF')" disabled>■ LED OFF</button>
     </div>
   </div>
 
-  <!-- Log -->
+  <!-- 日誌 -->
   <div class="card">
     <div class="log-title">系統日誌</div>
     <div id="log"></div>
@@ -278,58 +226,75 @@
 </div>
 
 <script>
-  // ── 設定區 ──────────────────────────────────────────────────
+  // ── 設定 ───────────────────────────────────────────────────
   const BROKER_URL   = 'wss://broker.hivemq.com:8884/mqtt';
-  const TOPIC_PUB    = 'myproject/led/control';   // 送給 ESP32
-  const TOPIC_SUB    = 'myproject/led/status';    // 收 ESP32 回傳
-  const CLIENT_ID    = 'WebClient-' + Math.random().toString(16).slice(2,8);
-  // ────────────────────────────────────────────────────────────
+  const TOPIC_PUB    = 'myproject/led/control';
+  const TOPIC_STATUS = 'myproject/led/status';
+  const TOPIC_ONLINE = 'myproject/device/online';
+  const CLIENT_ID    = 'WebClient-' + Math.random().toString(16).slice(2, 8);
+  // ──────────────────────────────────────────────────────────
 
-  let client = null;
-  let ledState = null;
+  let client       = null;
+  let deviceOnline = false;
 
-  const dot       = document.getElementById('dot');
-  const connText  = document.getElementById('conn-text');
-  const bulb      = document.getElementById('bulb');
-  const ledLabel  = document.getElementById('led-label');
-  const btnOn     = document.getElementById('btn-on');
-  const btnOff    = document.getElementById('btn-off');
+  const dot            = document.getElementById('dot');
+  const connText       = document.getElementById('conn-text');
+  const deviceBanner   = document.getElementById('device-banner');
+  const deviceText     = document.getElementById('device-text');
+  const bulb           = document.getElementById('bulb');
+  const ledLabel       = document.getElementById('led-label');
+  const btnOn          = document.getElementById('btn-on');
+  const btnOff         = document.getElementById('btn-off');
+  const offlineOverlay = document.getElementById('offline-overlay');
 
   function log(msg, type = '') {
-    const el   = document.getElementById('log');
-    const now  = new Date().toLocaleTimeString('zh-TW', {hour12:false});
-    const div  = document.createElement('div');
+    const el  = document.getElementById('log');
+    const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+    const div = document.createElement('div');
     div.className = 'entry';
     div.innerHTML = `<span class="ts">${now}</span><span class="msg ${type}">${msg}</span>`;
     el.prepend(div);
-    if (el.children.length > 50) el.lastChild.remove();
+    if (el.children.length > 60) el.lastChild.remove();
   }
 
-  function setConnState(state) {
-    dot.className   = 'dot ' + state;
+  function setBrokerState(state) {
+    dot.className      = 'dot ' + state;
     connText.className = state;
-    if (state === 'connected') {
-      connText.textContent = '已連接 broker.hivemq.com';
+    connText.textContent =
+      state === 'connected' ? '已連接 broker.hivemq.com' :
+      state === 'error'     ? '連線失敗，重試中…'         : '正在連接 MQTT Broker…';
+  }
+
+  function setDeviceState(online) {
+    deviceOnline = online;
+    if (online) {
+      deviceBanner.className = 'online';
+      deviceText.textContent = 'ESP32 裝置已上線';
+      offlineOverlay.classList.remove('show');
       btnOn.disabled  = false;
       btnOff.disabled = false;
-    } else if (state === 'error') {
-      connText.textContent = '連線失敗，重試中…';
+    } else {
+      deviceBanner.className = 'offline';
+      deviceText.textContent = 'ESP32 裝置已離線';
+      offlineOverlay.classList.add('show');
       btnOn.disabled  = true;
       btnOff.disabled = true;
-    } else {
-      connText.textContent = '正在連接 MQTT Broker…';
+      bulb.classList.remove('on');
+      ledLabel.textContent = '-- 裝置離線 --';
+      ledLabel.className   = 'led-label';
+      btnOn.classList.remove('active');
+      btnOff.classList.remove('active');
     }
   }
 
   function updateLED(state) {
-    ledState = state;
     if (state === 'ON') {
       bulb.classList.add('on');
       ledLabel.textContent = '● LED 亮燈中';
       ledLabel.className   = 'led-label on';
       btnOn.classList.add('active');
       btnOff.classList.remove('active');
-    } else if (state === 'OFF') {
+    } else {
       bulb.classList.remove('on');
       ledLabel.textContent = '○ LED 已關閉';
       ledLabel.className   = 'led-label off';
@@ -339,38 +304,42 @@
   }
 
   function sendCommand(cmd) {
-    if (!client || !client.connected) return;
+    if (!client || !client.connected || !deviceOnline) return;
     client.publish(TOPIC_PUB, cmd, { qos: 1 });
     log(`→ 傳送指令：${cmd}`, 'info');
   }
 
-  // ── MQTT connect ────────────────────────────────────────────
   function connect() {
     log('嘗試連接 MQTT Broker…');
     client = mqtt.connect(BROKER_URL, {
-      clientId:  CLIENT_ID,
-      clean:     true,
+      clientId: CLIENT_ID,
+      clean: true,
       reconnectPeriod: 4000,
     });
 
     client.on('connect', () => {
-      setConnState('connected');
+      setBrokerState('connected');
       log('MQTT 連線成功', 'success');
-      client.subscribe(TOPIC_SUB, { qos: 1 }, (err) => {
-        if (!err) log(`已訂閱 ${TOPIC_SUB}`, 'success');
-        else log('訂閱失敗：' + err.message, 'error');
-      });
+      client.subscribe(TOPIC_STATUS, { qos: 1 });
+      client.subscribe(TOPIC_ONLINE, { qos: 1 });
+      log(`已訂閱狀態與上下線 topic`, 'success');
     });
 
     client.on('message', (topic, payload) => {
       const msg = payload.toString();
-      log(`← 收到 [${topic}]：${msg}`, msg === 'ON' ? 'success' : 'error');
-      if (topic === TOPIC_SUB) updateLED(msg);
+      if (topic === TOPIC_ONLINE) {
+        const online = msg === 'online';
+        log(`裝置狀態：${msg}`, online ? 'success' : 'error');
+        setDeviceState(online);
+      } else if (topic === TOPIC_STATUS) {
+        log(`← LED 狀態：${msg}`, msg === 'ON' ? 'success' : 'error');
+        if (deviceOnline) updateLED(msg);
+      }
     });
 
-    client.on('error',       (e) => { log('錯誤：' + e.message, 'error'); setConnState('error'); });
-    client.on('reconnect',   ()  => { log('重新連線中…'); setConnState(''); });
-    client.on('disconnect',  ()  => { log('已斷線', 'error'); setConnState('error'); });
+    client.on('error',      (e) => { log('錯誤：' + e.message, 'error'); setBrokerState('error'); });
+    client.on('reconnect',  ()  => { log('重新連線中…', 'warn'); setBrokerState(''); });
+    client.on('disconnect', ()  => { log('MQTT 已斷線', 'error'); setBrokerState('error'); setDeviceState(false); });
   }
 
   connect();
